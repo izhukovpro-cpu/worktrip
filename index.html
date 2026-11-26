@@ -76,6 +76,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green);b
 .sbtn input{display:none}
 .photo.slim{padding:12px;margin-top:10px;font-size:15px;border-style:solid;border-width:1px}
 .total .nost{color:#fcd34d}
+.newprj{margin-top:8px;padding:12px;border:1px dashed var(--line);border-radius:12px;background:#f8fafc}
+.newprj label:first-child{margin-top:0}
+.newprj .btn{margin-top:12px;padding:11px;font-size:15px}
 .hidden{display:none!important}
 .center{text-align:center;color:var(--muted);padding:30px 0}
 .spin{width:28px;height:28px;border:3px solid #cbd5e1;border-top-color:var(--green);border-radius:50%;animation:s 0.8s linear infinite;margin:0 auto 10px}
@@ -122,6 +125,16 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green);b
       <select name="company" id="company" required></select>
       <label>Проєкт / об'єкт</label>
       <select name="project" id="project"></select>
+      <div id="newPrj" class="newprj hidden">
+        <label>Назва нового проєкту <b>*</b></label>
+        <input id="npName" maxlength="120" placeholder="напр. СЕС Біла Церква 5 МВт">
+        <label>Адреса об'єкта</label>
+        <input id="npAddr" maxlength="200" placeholder="м. Біла Церква, Київська обл.">
+        <div class="row">
+          <div><button type="button" class="btn sec" id="npCancel">Скасувати</button></div>
+          <div><button type="button" class="btn" id="npSave">Додати проєкт</button></div>
+        </div>
+      </div>
       <label>Місце призначення <b>*</b></label>
       <input name="place" id="place" required placeholder="м. Березань, Київська обл.">
       <div class="row">
@@ -251,7 +264,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green);b
       opts($('employee'), D.employees.map(function (e) { return e.name; }), null, me);
       if (!me && D.employees.length) $('employee').insertAdjacentHTML('afterbegin', '<option value="" selected>— оберіть —</option>');
       opts($('company'), D.companies, null, '');
-      opts($('project'), D.projects.map(function (p) { return p.name; }), '— без проєкту —', '');
+      fillProjects('');
       opts($('currency'), D.currencies, null, recall('trip_cur') || 'UAH');
       opts($('car'), (D.cars || []).map(function (c) { return { value: c.plate, label: c.label }; }), '— без автомобіля —', '');
       aiHint();
@@ -279,7 +292,33 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green);b
     if ($('car').value !== plate) $('car').value = '';
   }
   $('employee').onchange = onEmployee;
+  // Список проєктів + пункт «додати новий»
+  function fillProjects(val) {
+    opts($('project'), D.projects.map(function (p) { return p.name; }), '— без проєкту —', val || '');
+    $('project').insertAdjacentHTML('beforeend', '<option value="__new">＋ Додати новий проєкт…</option>');
+  }
+  function closeNewPrj(val) {
+    $('newPrj').classList.add('hidden');
+    $('project').value = val || '';
+  }
+  $('npCancel').onclick = function () { closeNewPrj(''); };
+  $('npSave').onclick = function () {
+    var name = $('npName').value.trim(), addr = $('npAddr').value.trim();
+    if (name.length < 3) { show('Вкажіть назву проєкту.', 'err'); $('npName').focus(); return; }
+    busy(true, 'Додаю проєкт…');
+    call('apiAddProject', [PIN, { name: name, address: addr, company: $('company').value, by: $('employee').value }], function (r) {
+      busy(false);
+      D.projects = r.projects || D.projects;
+      fillProjects(r.name);
+      $('newPrj').classList.add('hidden');
+      $('npName').value = ''; $('npAddr').value = '';
+      if (addr && !$('place').value) $('place').value = addr;
+      show(r.existed ? 'Такий проєкт уже є — обрано його.' : 'Проєкт «' + esc(r.name) + '» додано до списку.', 'ok');
+    });
+  };
   $('project').onchange = function () {
+    if ($('project').value === '__new') { $('newPrj').classList.remove('hidden'); $('npName').focus(); return; }
+    $('newPrj').classList.add('hidden');
     var p = null; D.projects.forEach(function (x) { if (x.name === $('project').value) p = x; });
     if (p && p.address && !$('place').value) $('place').value = p.address;
     if (p && p.company) { $('company').value = p.company; applyRate(); }
@@ -336,6 +375,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green);b
     ev.preventDefault();
     var f = formObj(this);
     if (f.end < f.start) { show('Дата «По» раніше за дату «З».', 'err'); return; }
+    if (f.project === '__new') { show('Спершу натисніть «Додати проєкт» або оберіть проєкт зі списку.', 'err'); return; }
     remember('trip_emp', f.employee); remember('trip_cur', f.currency);
     busy(true, 'Оформлюю наказ…');
     call('apiCreateTrip', [PIN, f], function (t) {
